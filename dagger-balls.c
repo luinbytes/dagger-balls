@@ -1,14 +1,14 @@
 /*
- * daggerfall — bhop + air control for Devil Daggers
+ * dagger-balls — bhop + air control for Devil Daggers
  *
  * Usage:
- *   daggerfall              — bhop only (hold space)
- *   daggerfall --strafe     — bhop + air control boost
- *   daggerfall --diag       — live diagnostic
- *   daggerfall --aim        — dagger landing prediction (read-only)
- *   daggerfall --teleport X Z
+ *   dagger-balls              — bhop only (hold space)
+ *   dagger-balls --strafe     — bhop + air control boost
+ *   dagger-balls --diag       — live diagnostic
+ *   dagger-balls --aim        — dagger landing prediction (read-only)
+ *   dagger-balls --teleport X Z
  *
- * Requires daggerfall.conf (see example.conf)
+ * Requires dagger-balls.conf (see example.conf)
  */
 
 #define _GNU_SOURCE
@@ -1062,7 +1062,7 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 			bhop_arg.base = base;
 			bhop_arg.strafe = 1;
 			logfile = fopen(LOG_PATH, "w");
-			if (logfile) fprintf(logfile, "daggerfall strafe log (composed with --aim)\n");
+			if (logfile) fprintf(logfile, "dagger-balls strafe log (composed with --aim)\n");
 			printf("strafe timer armed — hold space to boost\n");
 			g_timeout_add(2, bhop_gtk_cb, NULL);
 		}
@@ -1160,7 +1160,7 @@ static void run_bhop(const struct cfg *c, unsigned long base, int strafe) {
 
 	if (strafe) {
 		logfile = fopen(LOG_PATH, "w");
-		if (logfile) fprintf(logfile, "daggerfall strafe log\n");
+		if (logfile) fprintf(logfile, "dagger-balls strafe log\n");
 	}
 
 	printf("bhop%s — hold space — Ctrl-C to stop\n\n", strafe ? " +strafe" : " (timing)");
@@ -1183,7 +1183,7 @@ static void run_teleport(const struct cfg *c, unsigned long base, float tx, floa
 }
 
 static void usage(const char *p){
-	fprintf(stderr,"daggerfall — Devil Daggers bhop + air control\n"
+	fprintf(stderr,"dagger-balls — Devil Daggers bhop + air control\n"
 	    "  %s              bhop only (hold space)\n"
 	    "  %s --strafe     bhop + air control boost\n"
 	    "  %s --diag       diagnostic\n"
@@ -1211,11 +1211,11 @@ int main(int argc, char **argv){
 	if (len > 0) {
 		exe_path[len] = 0;
 		char *slash = strrchr(exe_path, '/');
-		if (slash) { strcpy(slash+1, "daggerfall.conf"); if(load_config(exe_path,&c,mode)==0) loaded=1; }
+		if (slash) { strcpy(slash+1, "dagger-balls.conf"); if(load_config(exe_path,&c,mode)==0) loaded=1; }
 	}
-	if (!loaded) { char *cwd = get_current_dir_name(); if(cwd){char p[512];snprintf(p,512,"%s/daggerfall.conf",cwd);if(load_config(p,&c,mode)==0)loaded=1;free(cwd);} }
-	if (!loaded) { char p[256]; snprintf(p,256,"%s/.config/daggerfall.conf",getenv("HOME")?:"/tmp"); if(load_config(p,&c,mode)==0)loaded=1; }
-	if (!loaded) { fprintf(stderr,"daggerfall.conf not found. See example.conf.\n"); return 1; }
+	if (!loaded) { char *cwd = get_current_dir_name(); if(cwd){char p[512];snprintf(p,512,"%s/dagger-balls.conf",cwd);if(load_config(p,&c,mode)==0)loaded=1;free(cwd);} }
+	if (!loaded) { char p[256]; snprintf(p,256,"%s/.config/dagger-balls.conf",getenv("HOME")?:"/tmp"); if(load_config(p,&c,mode)==0)loaded=1; }
+	if (!loaded) { fprintf(stderr,"dagger-balls.conf not found. See example.conf.\n"); return 1; }
 
 	FILE*pg=popen("pgrep -x devildaggers","r");
 	if(!pg||fscanf(pg,"%d",&pid)!=1){fprintf(stderr,"not running\n");return 1;}pclose(pg);

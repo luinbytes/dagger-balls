@@ -1,4 +1,4 @@
-# dagger-fall
+# dagger-balls
 
 <!-- workflow:begin (written by luinbytes/workflow sync.py) -->
 ## Workflow
@@ -7,6 +7,6 @@ Work with pstack, as `~/.agents/AGENTS.md` says. If `~/.local/share/pstack` is m
 
 - Release and integration branch: `main`. Open PRs against `main`.
 - Required CI checks: none.
-- Local gate: `gcc -O2 -o daggerfall daggerfall.c -lX11 -lm $(pkg-config --cflags --libs gtk+-3.0 gtk-layer-shell-0)`. This is the bar until CI exists.
+- Local gate: `gcc -O2 -o dagger-balls dagger-balls.c -lX11 -lm $(pkg-config --cflags --libs gtk+-3.0 gtk-layer-shell-0)`. This is the bar until CI exists.
 - Changelog: `CHANGELOG.md`.
 <!-- workflow:end -->
