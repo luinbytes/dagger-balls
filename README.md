@@ -45,3 +45,7 @@ The tool looks for `dagger-balls.conf` in three places: next to the binary, curr
 * X11 development headers (`libx11-dev` or equivalent)
 * GTK3 development headers + `gtk-layer-shell` (for `--aim` overlay)
 * Your own `dagger-balls.conf` with the right offsets
+
+<p align="center">
+  <a href="https://luinbytes.dev"><img src=".github/luinbytes-88x31.gif" width="88" height="31" alt="luinbytes.dev"></a>
+</p>
