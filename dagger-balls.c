@@ -22,15 +22,12 @@
 #include <math.h>
 #include <time.h>
 #include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <gtk/gtk.h>
 #include <gtk-layer-shell.h>
 #include <glib-unix.h>
 
 #define POLL_US  2000
-#define LOG_PATH "/tmp/dd-strafe.log"
 
 /* dagger entity struct offsets (0x88 bytes per dagger) */
 #define DAG_SIZE  0x88
@@ -69,10 +66,7 @@ struct cfg {
 
 static pid_t        pid = 0;
 static volatile int running = 1;
-static FILE        *logfile = NULL;
 static void sighandler(int s) { (void)s; running = 0; }
-
-#define LOG(fmt, ...) do { if(logfile){fprintf(logfile,fmt,##__VA_ARGS__);fflush(logfile);} } while(0)
 
 /* config parser */
 static int parse_ulong(const char *s, unsigned long *out) {
@@ -188,14 +182,12 @@ static int load_config(const char *path, struct cfg *c, int mode) {
 		C(K_SQUID_GEM_Y_ADD, squid_gem_y_add, parse_float, float)
 		C(K_AIM_SMOOTH,      aim_smooth,      parse_float, float)
 		C(K_AIM_FLICK,       aim_flick,       parse_float, float)
-		#define PARSE_INT(s, o) parse_ulong((s), (unsigned long*)(o))
 		if(!matched && strcmp(k,REQ_NAMES[K_AIM_FLICK_FRAMES])==0){
 			unsigned long t;
 			if(parse_ulong(v,&t)==0){c->aim_flick_frames=(int)t;seen|=(uint64_t)1<<(K_AIM_FLICK_FRAMES);}
 			else{fprintf(stderr,"config: bad value for '%s': %s\n",REQ_NAMES[K_AIM_FLICK_FRAMES],v);fclose(f);return -1;}
 			matched=1;
 		}
-		#undef PARSE_INT
 		#undef C
 		if (!matched && *k)
 			fprintf(stderr, "config: warning: unknown key '%s' (ignored)\n", k);
@@ -332,7 +324,6 @@ static void run_diag(const struct cfg *c, unsigned long base) {
  * timer installed inside run_aim. */
 struct bhop_state {
 	int jumps;
-	int log_tick;
 	uint32_t prev_alive;
 	int was_air;
 	Display *dpy;
@@ -483,8 +474,6 @@ static int find_closest_enemy_fov(unsigned long arena,
 				 * zone <= 0 = that gem has been broken off, skip it. */
 				int z0_alive = (int)ru(sq + 0x94) > 0;
 				int z1_alive = (int)ru(sq + 0x98) > 0;
-				float y_add = c_cfg_gem_y_add;  /* filled below */
-				(void)y_add;  /* silence if accidentally unused */
 
 				if (variant == 2) {
 					/* Squid III (centipede-style): 3 zones, radius = 1.6*scale.
@@ -850,10 +839,6 @@ static gboolean aim_tick_cb(gpointer p) {
 				 * what the target is doing. The floor is at Y=0 and no
 				 * hittable enemy has a hitbox below ~0.5. */
 				if (pred_y < 0.5f) pred_y = 0.5f;
-				/* Also never drop below the enemy's own Y — pairs with
-				 * the vel_y >= 0 rule above to make downward lead a
-				 * no-op, but guards against any other source of drift. */
-				if (pred_y < ey) pred_y = ey;
 
 				float tdx = pred_x - px;
 				float tdy = pred_y - eye_y;
@@ -977,7 +962,7 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 	aim.c = c;
 	aim.base = base;
 
-	/* open X display (reserved for future hotkeys) */
+	/* open X display for the LMB gate */
 	aim.key_dpy = XOpenDisplay(NULL);
 
 	/* find game window geometry from hyprctl */
@@ -1061,8 +1046,6 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 			bhop_arg.c = c;
 			bhop_arg.base = base;
 			bhop_arg.strafe = 1;
-			logfile = fopen(LOG_PATH, "w");
-			if (logfile) fprintf(logfile, "dagger-balls strafe log (composed with --aim)\n");
 			printf("strafe timer armed — hold space to boost\n");
 			g_timeout_add(2, bhop_gtk_cb, NULL);
 		}
@@ -1073,17 +1056,16 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 
 	if (aim.key_dpy) { XCloseDisplay(aim.key_dpy); aim.key_dpy = NULL; }
 	if (bhop_st.dpy) {
-		if (logfile) { fclose(logfile); logfile = NULL; }
 		XCloseDisplay(bhop_st.dpy);
 		bhop_st.dpy = NULL;
 	}
 }
 
-/* bhop_step return codes — let run_bhop preserve the exact sleep cadence
- * of the pre-refactor loop. The GTK-driven caller ignores the return value. */
+/* bhop_step return codes — let run_bhop preserve the exact sleep cadence.
+ * The GTK-driven caller ignores the return value. */
 #define BHOP_OK          0   /* normal tick — caller sleeps POLL_US (2ms) */
-#define BHOP_RESOLVEFAIL 1   /* chain unresolved this tick — original slept POLL_US */
-#define BHOP_DEAD        2   /* alive==0 (menu/death) — original slept 10ms */
+#define BHOP_RESOLVEFAIL 1   /* chain unresolved this tick — caller sleeps POLL_US */
+#define BHOP_DEAD        2   /* alive==0 (menu/death) — caller sleeps 10ms */
 
 /* One tick of the bhop/strafe loop. Pure function over *st (no statics),
  * so it can be driven by either a plain while-loop or a GTK timer. */
@@ -1119,16 +1101,6 @@ static int bhop_step(const struct cfg *c, unsigned long base, int strafe,
 			if (py < c->max_boost_alt) {
 				wf(hero + c->h_vel_y, vy + c->gravity_cut);
 			}
-
-			st->log_tick++;
-			if (st->log_tick % 50 == 0) {
-				float vx = rf(hero + c->h_vel_x), vz = rf(hero + c->h_vel_z);
-				float speed = sqrtf(vx*vx + vz*vz);
-				float yaw = rf(hero + c->h_yaw);
-				LOG("[%d] state=%d hspd=%.2f py=%.2f vy=%.2f grav=%s yaw=%.2f\n",
-				    st->log_tick, alive, speed, py, vy,
-				    py < c->max_boost_alt ? "on" : "off", yaw);
-			}
 		}
 	}
 
@@ -1158,18 +1130,12 @@ static void run_bhop(const struct cfg *c, unsigned long base, int strafe) {
 	if (!st.dpy) { fprintf(stderr, "no X display\n"); return; }
 	st.space_kc = XKeysymToKeycode(st.dpy, XK_space);
 
-	if (strafe) {
-		logfile = fopen(LOG_PATH, "w");
-		if (logfile) fprintf(logfile, "dagger-balls strafe log\n");
-	}
-
 	printf("bhop%s — hold space — Ctrl-C to stop\n\n", strafe ? " +strafe" : " (timing)");
 	while (running) {
 		int r = bhop_step(c, base, strafe, &st);
-		/* Exact pre-refactor cadence: 10ms on dead, 2ms otherwise. */
+		/* 10ms on dead, 2ms otherwise. */
 		usleep(r == BHOP_DEAD ? 10000 : POLL_US);
 	}
-	if (logfile) fclose(logfile);
 	printf("\nstopped. jumps=%d\n", st.jumps);
 	XCloseDisplay(st.dpy);
 }
