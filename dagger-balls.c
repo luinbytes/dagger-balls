@@ -633,10 +633,13 @@ static gboolean aim_tick_cb(gpointer p) {
 	(void)p;
 	if (!running) { gtk_main_quit(); return FALSE; }
 
+	static int flick_frames_left = 0;
+
 	/* 1. Resolve hero */
 	unsigned long hero = 0;
 	if (resolve(aim.c, aim.base, &hero) < 0) {
 		aim.vis = 0;
+		flick_frames_left = 0;
 		gtk_widget_queue_draw(aim.da);
 		return TRUE;
 	}
@@ -647,6 +650,7 @@ static gboolean aim_tick_cb(gpointer p) {
 	    alive != aim.c->state_air &&
 	    alive != aim.c->state_fall) {
 		aim.vis = 0;
+		flick_frames_left = 0;
 		gtk_widget_queue_draw(aim.da);
 		return TRUE;
 	}
@@ -723,7 +727,6 @@ static gboolean aim_tick_cb(gpointer p) {
 		static float prev_ex = 0, prev_ey = 0, prev_ez = 0;
 		static int   have_prev_target = 0;
 		static int   lmb_prev = 0;
-		static int   flick_frames_left = 0;
 		/* previous-tick desired aim direction (unit vec from player through the
 		 * leaded target). When valid, we use this as the FOV-cone centre
 		 * instead of the hero's current camera-forward — this keeps the cone
@@ -752,7 +755,12 @@ static gboolean aim_tick_cb(gpointer p) {
 		/* Engage while LMB is held, OR for a few frames after a tap so the
 		 * shotgun release still snaps onto the target even if LMB was let
 		 * go before the next tick landed. */
-		int engage = lmb_now || flick_frames_left > 0;
+		int flick = flick_frames_left > 0;
+		int engage = lmb_now || flick;
+
+		/* After release the flick runs out even with no target in the cone.
+		 * While LMB is held it waits for the first target. */
+		if (flick && !lmb_now) flick_frames_left--;
 
 		/* reticle: pink when engaged, dim white otherwise */
 		aim.armed = engage ? 1 : 0;
@@ -866,9 +874,9 @@ static gboolean aim_tick_cb(gpointer p) {
 				while (dyaw < -(float)M_PI) dyaw += 2.0f * (float)M_PI;
 
 				float smooth = aim.c->aim_smooth;
-				if (flick_frames_left > 0) {
+				if (flick) {
 					smooth = aim.c->aim_flick;
-					flick_frames_left--;
+					if (lmb_now) flick_frames_left--;
 				}
 				wf(hero + aim.c->h_yaw,   yaw   + dyaw * smooth);
 				wf(hero + aim.c->h_pitch, pitch + (target_pitch - pitch) * smooth);
