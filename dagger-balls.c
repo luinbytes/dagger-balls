@@ -962,7 +962,7 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 	aim.c = c;
 	aim.base = base;
 
-	/* open X display (reserved for future hotkeys) */
+	/* open X display for the LMB gate */
 	aim.key_dpy = XOpenDisplay(NULL);
 
 	/* find game window geometry from hyprctl */
@@ -1061,11 +1061,11 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 	}
 }
 
-/* bhop_step return codes — let run_bhop preserve the exact sleep cadence
- * of the pre-refactor loop. The GTK-driven caller ignores the return value. */
+/* bhop_step return codes — let run_bhop preserve the exact sleep cadence.
+ * The GTK-driven caller ignores the return value. */
 #define BHOP_OK          0   /* normal tick — caller sleeps POLL_US (2ms) */
-#define BHOP_RESOLVEFAIL 1   /* chain unresolved this tick — original slept POLL_US */
-#define BHOP_DEAD        2   /* alive==0 (menu/death) — original slept 10ms */
+#define BHOP_RESOLVEFAIL 1   /* chain unresolved this tick — caller sleeps POLL_US */
+#define BHOP_DEAD        2   /* alive==0 (menu/death) — caller sleeps 10ms */
 
 /* One tick of the bhop/strafe loop. Pure function over *st (no statics),
  * so it can be driven by either a plain while-loop or a GTK timer. */
@@ -1133,7 +1133,7 @@ static void run_bhop(const struct cfg *c, unsigned long base, int strafe) {
 	printf("bhop%s — hold space — Ctrl-C to stop\n\n", strafe ? " +strafe" : " (timing)");
 	while (running) {
 		int r = bhop_step(c, base, strafe, &st);
-		/* Exact pre-refactor cadence: 10ms on dead, 2ms otherwise. */
+		/* 10ms on dead, 2ms otherwise. */
 		usleep(r == BHOP_DEAD ? 10000 : POLL_US);
 	}
 	printf("\nstopped. jumps=%d\n", st.jumps);
