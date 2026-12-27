@@ -22,8 +22,6 @@
 #include <math.h>
 #include <time.h>
 #include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <gtk/gtk.h>
 #include <gtk-layer-shell.h>
@@ -188,14 +186,12 @@ static int load_config(const char *path, struct cfg *c, int mode) {
 		C(K_SQUID_GEM_Y_ADD, squid_gem_y_add, parse_float, float)
 		C(K_AIM_SMOOTH,      aim_smooth,      parse_float, float)
 		C(K_AIM_FLICK,       aim_flick,       parse_float, float)
-		#define PARSE_INT(s, o) parse_ulong((s), (unsigned long*)(o))
 		if(!matched && strcmp(k,REQ_NAMES[K_AIM_FLICK_FRAMES])==0){
 			unsigned long t;
 			if(parse_ulong(v,&t)==0){c->aim_flick_frames=(int)t;seen|=(uint64_t)1<<(K_AIM_FLICK_FRAMES);}
 			else{fprintf(stderr,"config: bad value for '%s': %s\n",REQ_NAMES[K_AIM_FLICK_FRAMES],v);fclose(f);return -1;}
 			matched=1;
 		}
-		#undef PARSE_INT
 		#undef C
 		if (!matched && *k)
 			fprintf(stderr, "config: warning: unknown key '%s' (ignored)\n", k);
@@ -483,8 +479,6 @@ static int find_closest_enemy_fov(unsigned long arena,
 				 * zone <= 0 = that gem has been broken off, skip it. */
 				int z0_alive = (int)ru(sq + 0x94) > 0;
 				int z1_alive = (int)ru(sq + 0x98) > 0;
-				float y_add = c_cfg_gem_y_add;  /* filled below */
-				(void)y_add;  /* silence if accidentally unused */
 
 				if (variant == 2) {
 					/* Squid III (centipede-style): 3 zones, radius = 1.6*scale.
@@ -850,10 +844,6 @@ static gboolean aim_tick_cb(gpointer p) {
 				 * what the target is doing. The floor is at Y=0 and no
 				 * hittable enemy has a hitbox below ~0.5. */
 				if (pred_y < 0.5f) pred_y = 0.5f;
-				/* Also never drop below the enemy's own Y — pairs with
-				 * the vel_y >= 0 rule above to make downward lead a
-				 * no-op, but guards against any other source of drift. */
-				if (pred_y < ey) pred_y = ey;
 
 				float tdx = pred_x - px;
 				float tdy = pred_y - eye_y;
