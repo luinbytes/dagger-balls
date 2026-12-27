@@ -28,7 +28,6 @@
 #include <glib-unix.h>
 
 #define POLL_US  2000
-#define LOG_PATH "/tmp/dd-strafe.log"
 
 /* dagger entity struct offsets (0x88 bytes per dagger) */
 #define DAG_SIZE  0x88
@@ -67,10 +66,7 @@ struct cfg {
 
 static pid_t        pid = 0;
 static volatile int running = 1;
-static FILE        *logfile = NULL;
 static void sighandler(int s) { (void)s; running = 0; }
-
-#define LOG(fmt, ...) do { if(logfile){fprintf(logfile,fmt,##__VA_ARGS__);fflush(logfile);} } while(0)
 
 /* config parser */
 static int parse_ulong(const char *s, unsigned long *out) {
@@ -328,7 +324,6 @@ static void run_diag(const struct cfg *c, unsigned long base) {
  * timer installed inside run_aim. */
 struct bhop_state {
 	int jumps;
-	int log_tick;
 	uint32_t prev_alive;
 	int was_air;
 	Display *dpy;
@@ -1051,8 +1046,6 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 			bhop_arg.c = c;
 			bhop_arg.base = base;
 			bhop_arg.strafe = 1;
-			logfile = fopen(LOG_PATH, "w");
-			if (logfile) fprintf(logfile, "dagger-balls strafe log (composed with --aim)\n");
 			printf("strafe timer armed — hold space to boost\n");
 			g_timeout_add(2, bhop_gtk_cb, NULL);
 		}
@@ -1063,7 +1056,6 @@ static void run_aim(const struct cfg *c, unsigned long base, int strafe) {
 
 	if (aim.key_dpy) { XCloseDisplay(aim.key_dpy); aim.key_dpy = NULL; }
 	if (bhop_st.dpy) {
-		if (logfile) { fclose(logfile); logfile = NULL; }
 		XCloseDisplay(bhop_st.dpy);
 		bhop_st.dpy = NULL;
 	}
@@ -1109,16 +1101,6 @@ static int bhop_step(const struct cfg *c, unsigned long base, int strafe,
 			if (py < c->max_boost_alt) {
 				wf(hero + c->h_vel_y, vy + c->gravity_cut);
 			}
-
-			st->log_tick++;
-			if (st->log_tick % 50 == 0) {
-				float vx = rf(hero + c->h_vel_x), vz = rf(hero + c->h_vel_z);
-				float speed = sqrtf(vx*vx + vz*vz);
-				float yaw = rf(hero + c->h_yaw);
-				LOG("[%d] state=%d hspd=%.2f py=%.2f vy=%.2f grav=%s yaw=%.2f\n",
-				    st->log_tick, alive, speed, py, vy,
-				    py < c->max_boost_alt ? "on" : "off", yaw);
-			}
 		}
 	}
 
@@ -1148,18 +1130,12 @@ static void run_bhop(const struct cfg *c, unsigned long base, int strafe) {
 	if (!st.dpy) { fprintf(stderr, "no X display\n"); return; }
 	st.space_kc = XKeysymToKeycode(st.dpy, XK_space);
 
-	if (strafe) {
-		logfile = fopen(LOG_PATH, "w");
-		if (logfile) fprintf(logfile, "dagger-balls strafe log\n");
-	}
-
 	printf("bhop%s — hold space — Ctrl-C to stop\n\n", strafe ? " +strafe" : " (timing)");
 	while (running) {
 		int r = bhop_step(c, base, strafe, &st);
 		/* Exact pre-refactor cadence: 10ms on dead, 2ms otherwise. */
 		usleep(r == BHOP_DEAD ? 10000 : POLL_US);
 	}
-	if (logfile) fclose(logfile);
 	printf("\nstopped. jumps=%d\n", st.jumps);
 	XCloseDisplay(st.dpy);
 }
